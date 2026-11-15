@@ -91,6 +91,14 @@ if (parsedSize != fileSize) {
 
 ## `section.bin`
 
+### Version 82
+
+Version 82 keeps the binary layout and rebuilds completed and partial sections.
+When a container closes after its content was already laid out (a heading
+wrapped in `<div>`s, a last paragraph, an image), its bottom margin now sits
+above the next block instead of below it, and an image no longer adds that
+margin a second time. Book metadata and saved progress are kept.
+
 ### Version 79
 
 Binary layout unchanged from Version 77. Invalidates cached line breaks where closing punctuation followed an explicit hyphen or em dash so those sections re-paginate with the punctuation kept attached.
