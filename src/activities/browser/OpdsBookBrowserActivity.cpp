@@ -41,6 +41,7 @@
 #include "util/BookCacheUtils.h"
 #include "util/OpdsFeedError.h"
 #include "util/OpdsFilename.h"
+#include "util/StagedEpub.h"
 #include "util/UrlUtils.h"
 
 namespace fui = freeink::ui;
@@ -649,23 +650,26 @@ std::string OpdsBookBrowserActivity::bookFilename(const OpdsEntry& book) {
   return opdsBookFilename(book.author, book.title, static_cast<OpdsFilenameFormat>(SETTINGS.opdsFilenameFormat));
 }
 
-// A purchase link (or any misbehaving endpoint) can answer 200 with an HTML
-// page; a real EPUB is a ZIP container. Check the magic before accepting the
-// file, then register it with the caches. False = rejected (fail() called).
-bool OpdsBookBrowserActivity::verifyAndRegisterEpub(const std::string& filename) {
-  uint8_t magic[4] = {0};
-  {
-    HalFile check;
-    if (Storage.openFileForRead("OPDS", filename.c_str(), check)) {
-      check.read(magic, sizeof(magic));
-    }
-    if (check.isOpen()) check.close();  // close before any remove() on the same path
-  }
-  if (!(magic[0] == 'P' && magic[1] == 'K' && magic[2] == 3 && magic[3] == 4)) {
-    LOG_ERR("OPDS", "Downloaded file is not an EPUB (magic %02x%02x%02x%02x)", magic[0], magic[1], magic[2], magic[3]);
-    Storage.remove(filename.c_str());
-    fail(StrId::STR_OPDS_NOT_A_BOOK);
-    return false;
+// Downloads are written to stagedEpubPath() and only replace the book once they
+// pass the EPUB check: a purchase link (or any misbehaving endpoint) can answer
+// 200 with an HTML page, and a rejected download must not cost an existing copy,
+// its cache or its reading position. Then register the book with the caches.
+// False = rejected (fail() called).
+bool OpdsBookBrowserActivity::installDownloadedEpub(const std::string& staged, const std::string& filename) {
+  switch (installStagedEpub(staged, filename)) {
+    case StagedEpubResult::Installed:
+      break;
+    case StagedEpubResult::NotEpub:
+      fail(StrId::STR_OPDS_NOT_A_BOOK);
+      return false;
+    case StagedEpubResult::ReplaceFailedLostOld:  // the old copy is gone: drop its cache and Library entry
+      clearBookCache(filename);
+      library::markLibraryIndexDirty();
+      fail(StrId::STR_DOWNLOAD_FAILED);
+      return false;
+    case StagedEpubResult::ReplaceFailedKeptOld:
+      fail(StrId::STR_DOWNLOAD_FAILED);
+      return false;
   }
   clearBookCache(filename);
   library::markLibraryIndexDirty();
@@ -698,12 +702,12 @@ void OpdsBookBrowserActivity::downloadBook(const OpdsEntry& book, const bool ope
   }
   std::string filename = downloadDestination(book);
   // The server's file name is known only once the response arrives, so stage
-  // the book in a hidden folder and move it into place afterwards.
+  // the book in a hidden folder and name it afterwards.
   const bool serverFilename =
       static_cast<OpdsFilenameFormat>(SETTINGS.opdsFilenameFormat) == OpdsFilenameFormat::ServerFilename &&
       Storage.ensureDirectoryExists(OPDS_STAGING_DIR);
-  const std::string downloadPath = serverFilename ? std::string(OPDS_STAGING_FILE) : filename;
-  LOG_DBG("OPDS", "Downloading: %s -> %s", downloadUrl.c_str(), downloadPath.c_str());
+  const std::string staged = serverFilename ? std::string(OPDS_STAGING_FILE) : stagedEpubPath(filename);
+  LOG_DBG("OPDS", "Downloading: %s -> %s", downloadUrl.c_str(), staged.c_str());
 
   // The selected book data is now copied into the download URL, filename, and
   // status line. Reclaim the catalog while TLS owns its record buffers; reload
@@ -719,7 +723,7 @@ void OpdsBookBrowserActivity::downloadBook(const OpdsEntry& book, const bool ope
       const freeink::opds::HttpAuth dlAuth = opdsClient.downloadAuth(downloadUrl);
       std::vector<HttpDownloader::Header> headers = dlAuth.headers;
       if (!dlAuth.bearer.empty()) headers.push_back({"Authorization", "Bearer " + dlAuth.bearer});
-      result = downloadFile(downloadUrl, downloadPath, dlAuth.username, dlAuth.password, headers);
+      result = downloadFile(downloadUrl, staged, dlAuth.username, dlAuth.password, headers);
     }
     if (attempt != 0 || result != HttpDownloader::UNAUTHORIZED || HttpDownloader::lastStatus() != 401 ||
         HttpDownloader::lastAnswerRedirected() ||
@@ -748,13 +752,8 @@ void OpdsBookBrowserActivity::downloadBook(const OpdsEntry& book, const bool ope
   if (result == HttpDownloader::OK && serverFilename) {
     const std::string name = opdsServerFilename(HttpDownloader::lastContentDisposition(), downloadUrl);
     if (!name.empty()) filename.replace(filename.rfind('/') + 1, std::string::npos, name);
-    if (!Storage.replaceFile(downloadPath.c_str(), filename.c_str())) {
-      LOG_ERR("OPDS", "Failed to move download to %s", filename.c_str());
-      Storage.remove(downloadPath.c_str());
-      result = HttpDownloader::FILE_ERROR;
-    }
   }
-  if (result == HttpDownloader::OK && !verifyAndRegisterEpub(filename)) return;
+  if (result == HttpDownloader::OK && !installDownloadedEpub(staged, filename)) return;
   if (result == HttpDownloader::OK && openAfter) {
     openBook(filename);
     return;
@@ -825,6 +824,7 @@ void OpdsBookBrowserActivity::downloadLcpBook(const OpdsEntry& book) {
   // firmware works unchanged when the service gains the production profile.
 
   const std::string filename = downloadDestination(book);
+  const std::string staged = stagedEpubPath(filename);
   LOG_DBG("OPDS", "LCP fulfill: %s -> %s", licenseUrl.c_str(), filename.c_str());
 
   // Reclaim the catalog while TLS owns its record buffers, as for a plain
@@ -833,13 +833,13 @@ void OpdsBookBrowserActivity::downloadLcpBook(const OpdsEntry& book) {
     RenderLock lock;
     releaseEntries();
   }
-  const auto result = downloadFile(freeink::content::LCP_FULFILL_URL, filename, "", "", {}, &licenseText,
+  const auto result = downloadFile(freeink::content::LCP_FULFILL_URL, staged, "", "", {}, &licenseText,
                                    "application/vnd.readium.lcp.license.v1.0+json");
   if (result != HttpDownloader::OK) {
     finishDownload(result);
     return;
   }
-  if (!verifyAndRegisterEpub(filename)) return;
+  if (!installDownloadedEpub(staged, filename)) return;
 
   pendingLcpLicense = std::move(license);
   pendingLcpLicenseText = std::move(licenseText);

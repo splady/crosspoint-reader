@@ -138,7 +138,9 @@ class OpdsBookBrowserActivity final : public CatalogActivity {
   std::string localCopyPath(const OpdsEntry& book) const;
   // Which of the feed's first 64 entries are plain downloads already where a download would save them.
   uint64_t findDownloaded(const std::vector<OpdsEntry>& feed) const;
-  bool verifyAndRegisterEpub(const std::string& filename);
+  // Moves a finished download from `staged` over `filename` if it is an EPUB and
+  // registers it; false = rejected (fail() called).
+  bool installDownloadedEpub(const std::string& staged, const std::string& filename);
   // Fulfilled LCP book awaiting its passphrase (path + parsed license).
   freeink::content::LcpLicense pendingLcpLicense;
   // Raw license JSON, kept verbatim for the /unlock request body.
