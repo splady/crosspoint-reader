@@ -89,7 +89,8 @@ namespace {
 //      data), and TextBlocks store each complex-script word's drawn form so page turns
 //      never shape.
 // v77: A container's bottom margin follows its laid-out content, not the next block.
-constexpr uint8_t SECTION_FILE_VERSION = 77;
+// v78: HTML5 structural elements (<section>, <header>, ...) and <figcaption> are block containers.
+constexpr uint8_t SECTION_FILE_VERSION = 78;
 // Written into the version field while a build is in progress; patched to
 // SECTION_FILE_VERSION only when the build is finalized. An abandoned /
 // crash-interrupted .bin therefore carries version 0, which loadSectionFile rejects
