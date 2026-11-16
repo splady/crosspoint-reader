@@ -91,6 +91,14 @@ if (parsedSize != fileSize) {
 
 ## `section.bin`
 
+### Version 83
+
+Version 83 keeps the binary layout and rebuilds completed and partial sections.
+`<section>`, `<article>`, `<aside>`, `<nav>`, `<header>`, `<footer>`, `<main>`,
+`<hgroup>` and `<figcaption>` are now block containers, so their margins,
+padding and page breaks apply and their text starts a new paragraph. Book
+metadata and saved progress are kept.
+
 ### Version 82
 
 Version 82 keeps the binary layout and rebuilds completed and partial sections.
