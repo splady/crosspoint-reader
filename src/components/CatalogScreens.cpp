@@ -103,7 +103,8 @@ void catalogDownloadScreen(UiAppHost::UiScreen& screen, const char* status, cons
   const int16_t lh = screen.target().lineHeight(centered.font);
   const int16_t gap = theme.spaceMd;
   const bool showBytes = total == 0;
-  const int16_t progressH = showBytes ? lh : 16;
+  constexpr int16_t barH = 16;
+  const int16_t progressH = showBytes ? lh : static_cast<int16_t>(barH + gap + lh);
   const bool withCancel = cancelAction != fui::NO_ACTION;
   const int16_t btnH = withCancel ? theme.rowHeight : 0;
   // The item title gets two padded lines: long book titles wrap once and then
@@ -119,15 +120,21 @@ void catalogDownloadScreen(UiAppHost::UiScreen& screen, const char* status, cons
   screen.target().text(screen.takeTop(lh, gap), tr(STR_DOWNLOADING), centered);
   screen.target().text(screen.takeTop(titleH, gap).inset(fui::Insets{0, pad, 0, pad}), status, title);
 
-  const fui::Rect progressArea = screen.takeTop(progressH, gap).inset(fui::Insets{0, 50, 0, 50});
   if (!showBytes) {
     fui::ProgressBarProps progressProps;
     progressProps.value = static_cast<int32_t>(progress);
     progressProps.max = static_cast<int32_t>(total);
     progressProps.border = fui::Paint::solid(fui::Color::Black);
     progressProps.borderWidth = 1;
-    fui::progressBar(screen.frame(), progressArea, progressProps);
+    fui::progressBar(screen.frame(), screen.takeTop(barH, gap).inset(fui::Insets{0, 50, 0, 50}), progressProps);
+
+    const unsigned percent =
+        static_cast<unsigned>(std::min<uint64_t>(static_cast<uint64_t>(progress) * 100 / total, 100));
+    char percentText[8];
+    snprintf(percentText, sizeof(percentText), "%u%%", percent);
+    screen.target().text(screen.takeTop(lh, gap), percentText, centered);
   } else {
+    const fui::Rect progressArea = screen.takeTop(progressH, gap).inset(fui::Insets{0, 50, 0, 50});
     char bytes[24];
     if (progress >= 1024 * 1024) {
       snprintf(bytes, sizeof(bytes), "%u.%u MB", static_cast<unsigned>(progress >> 20),
