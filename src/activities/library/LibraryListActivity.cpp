@@ -2,6 +2,7 @@
 
 #include <BoardConfig.h>
 #include <FreeInkUIIcon.h>
+#include <FsHelpers.h>
 #include <GfxRenderer.h>
 #include <HalStorage.h>
 #include <I18n.h>
@@ -10,6 +11,7 @@
 #include <Logging.h>
 #include <Memory.h>
 #include <Utf8.h>
+#include <ZipFile.h>
 
 #include <algorithm>
 #include <cstdio>
@@ -26,6 +28,7 @@
 #include "components/icons/search32.h"
 #include "fontIds.h"
 #include "util/BookCacheUtils.h"
+#include "util/PageEstimate.h"
 
 namespace fui = freeink::ui;
 
@@ -275,6 +278,28 @@ void LibraryListActivity::onRowLongPress(const int index) {
   }
 }
 
+// Estimate for the current reader settings, or empty for a book that is not a
+// readable EPUB. Reads only the archive directory, so unopened books work too.
+std::string LibraryListActivity::estimatedPagesText(const std::string& path) const {
+  if (!FsHelpers::hasEpubExtension(path)) return {};
+  uint64_t chapterBytes = 0;
+  ZipFile(path).enumerateFileEntries([&](const std::string_view name, uint32_t, uint32_t, const uint32_t size) {
+    if (pageEstimate::isChapterFile(name)) chapterBytes += size;
+  });
+
+  int top, right, bottom, left;
+  renderer.getOrientedViewableTRBL(&top, &right, &bottom, &left);
+  const int margins = SETTINGS.screenMargin * 2;
+  const int textWidth = renderer.getScreenWidth() - left - right - margins;
+  const int textHeight = renderer.getScreenHeight() - top - bottom - margins - UITheme::getReaderStatusBarHeight();
+  const int pages = pageEstimate::pagesForBook(chapterBytes, textWidth, textHeight, SETTINGS.fontPointSize,
+                                               SETTINGS.getReaderLineCompression());
+  if (pages == 0) return {};
+  char text[64];
+  snprintf(text, sizeof(text), tr(STR_LIBRARY_ESTIMATED_PAGES), pages);
+  return text;
+}
+
 // Recent-shelf long-press menu (button hold and touch long-press). The first
 // rows may come from RecentBooksStore; the rest are index rows sorted by
 // modification time. Only store rows can be removed from recents.
@@ -304,33 +329,36 @@ void LibraryListActivity::showRecentBookOptions(const int entry) {
   const char* STORE_OPTIONS[] = {tr(STR_OPEN), tr(STR_REMOVE_FROM_RECENTS), tr(STR_DELETE), tr(STR_LIBRARY_REBUILD)};
   const char* INDEX_OPTIONS[] = {tr(STR_OPEN), tr(STR_DELETE), tr(STR_LIBRARY_REBUILD)};
   app.clearTapFlash();
-  optionPopup.show(tr(STR_LIBRARY), title.c_str(), isStoreRow ? STORE_OPTIONS : INDEX_OPTIONS, isStoreRow ? 4 : 3, 0,
-                   [this, path, title, isStoreRow](const int choice) {
-                     swallowHeldReleases();
-                     switch (choice) {
-                       case 0:
-                         openBookByPath(path);
-                         break;
-                       case 1:
-                         if (isStoreRow) {
-                           promptRemoveRecentBook(path, title);
-                         } else {
-                           promptDeleteBookByPath(path, title);
-                         }
-                         break;
-                       case 2:
-                         if (isStoreRow)
-                           promptDeleteBookByPath(path, title);
-                         else
-                           promptRebuildIndex();
-                         break;
-                       case 3:
-                         if (isStoreRow) promptRebuildIndex();
-                         break;
-                       default:
-                         break;
-                     }
-                   });
+  optionPopup.showMessage(
+      tr(STR_LIBRARY), estimatedPagesText(path).c_str(), isStoreRow ? STORE_OPTIONS : INDEX_OPTIONS, isStoreRow ? 4 : 3,
+      0,
+      [this, path, title, isStoreRow](const int choice) {
+        swallowHeldReleases();
+        switch (choice) {
+          case 0:
+            openBookByPath(path);
+            break;
+          case 1:
+            if (isStoreRow) {
+              promptRemoveRecentBook(path, title);
+            } else {
+              promptDeleteBookByPath(path, title);
+            }
+            break;
+          case 2:
+            if (isStoreRow)
+              promptDeleteBookByPath(path, title);
+            else
+              promptRebuildIndex();
+            break;
+          case 3:
+            if (isStoreRow) promptRebuildIndex();
+            break;
+          default:
+            break;
+        }
+      },
+      title.c_str());
   requestUpdate();
 }
 

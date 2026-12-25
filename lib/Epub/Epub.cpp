@@ -391,7 +391,7 @@ CssParser::ParseResult Epub::parseCssFiles(const CssParser::CacheStatus existing
     std::sort(dedupEntries.get(), dedupEntries.get() + cssFiles.size(),
               [](const CssDedupEntry& lhs, const CssDedupEntry& rhs) { return lhs.pathHash < rhs.pathHash; });
 
-    ZipFile(filepath).enumerateFileEntries([&](std::string_view entryPath, uint32_t crc32, uint32_t compressedSize) {
+    ZipFile(filepath).enumerateFileEntries([&](std::string_view entryPath, uint32_t crc32, uint32_t zipSize, uint32_t) {
       if (!FsHelpers::hasCssExtension(entryPath)) {
         return;
       }
@@ -403,7 +403,7 @@ CssParser::ParseResult Epub::parseCssFiles(const CssParser::CacheStatus existing
       for (const auto* end = dedupEntries.get() + cssFiles.size(); match != end && match->pathHash == pathHash;
            match++) {
         if (entryPath == cssFiles[match->cssIndex]) {
-          match->contentKey = (static_cast<uint64_t>(crc32) << 32) | compressedSize;
+          match->contentKey = (static_cast<uint64_t>(crc32) << 32) | zipSize;
           break;
         }
       }

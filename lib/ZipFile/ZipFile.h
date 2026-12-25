@@ -65,10 +65,10 @@ class ZipFile {
 
   template <typename F>
   bool enumerateFilePaths(F&& callback) {
-    return enumerateFileEntries([&callback](std::string_view path, uint32_t, uint32_t) { callback(path); });
+    return enumerateFileEntries([&callback](std::string_view path, uint32_t, uint32_t, uint32_t) { callback(path); });
   }
 
-  // Callback receives (path, crc32, compressedSize) for each central-directory entry.
+  // Callback receives (path, crc32, compressedSize, uncompressedSize) for each central-directory entry.
   template <typename F>
   bool enumerateFileEntries(F&& callback) {
     const bool wasOpen = isOpen();
@@ -89,16 +89,16 @@ class ZipFile {
     char itemName[256];
 
     while (file.available()) {
-      file.read(&sig, 4);
-      if (sig != 0x02014b50) {
+      // A failed read does not advance, so without this check the loop never ends.
+      if (file.read(&sig, 4) != 4 || sig != 0x02014b50) {
         break;
       }
 
       file.seekCur(12);
-      uint32_t crc32, compressedSize;
+      uint32_t crc32, compressedSize, uncompressedSize;
       file.read(&crc32, 4);
       file.read(&compressedSize, 4);
-      file.seekCur(4);
+      file.read(&uncompressedSize, 4);
       uint16_t nameLen, m, k;
       file.read(&nameLen, 2);
       file.read(&m, 2);
@@ -108,7 +108,7 @@ class ZipFile {
       if (nameLen < sizeof(itemName)) {
         file.read(itemName, nameLen);
         itemName[nameLen] = '\0';
-        callback(std::string_view{itemName, nameLen}, crc32, compressedSize);
+        callback(std::string_view{itemName, nameLen}, crc32, compressedSize, uncompressedSize);
       } else {
         file.seekCur(nameLen);
       }

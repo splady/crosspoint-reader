@@ -338,4 +338,37 @@ TEST_F(ZipFileTest, RejectsArchivesWithoutAnEndOfCentralDirectoryRecord) {
   EXPECT_FALSE(tiny.getInflatedFileSize("anything", &size));
 }
 
+TEST_F(ZipFileTest, EnumerationStopsWhenReadsFail) {
+  ZipBuilder builder;
+  builder.addStored("a.xhtml", "stored").addStored("b.xhtml", "stored");
+  install(builder);
+  ZipFile zip(path);
+  int entries = 0;
+  zip.enumerateFileEntries([&](std::string_view, uint32_t, uint32_t, uint32_t) {
+    // Fail from the second entry on. The guard keeps a regression from hanging the suite.
+    HalFile::failReadsFrom = HalFile::readOffsets.back() + 1;
+    if (++entries > 100) HalFile::failReadsFrom = SIZE_MAX;
+  });
+  HalFile::failReadsFrom = SIZE_MAX;
+  EXPECT_EQ(entries, 1);
+}
+
+TEST_F(ZipFileTest, EnumeratesUncompressedSizes) {
+  ZipBuilder builder;
+  builder.addStored("a.xhtml", "stored", "extra", "comment")
+      .addDeflated("b.xhtml", DEFLATED_BYTES, static_cast<uint32_t>(DEFLATED_TEXT.size()));
+  install(builder);
+  std::vector<std::string> names;
+  std::vector<uint32_t> compressed, uncompressed;
+  ASSERT_TRUE(ZipFile(path).enumerateFileEntries(
+      [&](std::string_view name, uint32_t, uint32_t compressedSize, uint32_t uncompressedSize) {
+        names.emplace_back(name);
+        compressed.push_back(compressedSize);
+        uncompressed.push_back(uncompressedSize);
+      }));
+  EXPECT_EQ(names, (std::vector<std::string>{"a.xhtml", "b.xhtml"}));
+  EXPECT_EQ(compressed, (std::vector<uint32_t>{6, static_cast<uint32_t>(DEFLATED_BYTES.size())}));
+  EXPECT_EQ(uncompressed, (std::vector<uint32_t>{6, static_cast<uint32_t>(DEFLATED_TEXT.size())}));
+}
+
 }  // namespace
