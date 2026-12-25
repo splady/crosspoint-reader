@@ -2,6 +2,19 @@
 
 CrossPoint Reader is open-source e-reader firmware for Xteink and other FreeInk-supported devices. Its mission is a lightweight, high-performance reading experience focused on EPUB rendering. The X3/X4's ESP32-C3 remains the resource baseline: roughly 380 KB usable RAM, no PSRAM, and a single framebuffer sized for the selected panel. Other board profiles have different CPUs, display sizes, input, and memory capabilities; check the selected profile before assuming them.
 
+## Personal builds (this fork only)
+
+The `personal` branch of `splady/crosspoint-reader` is the firmware on Aaron's X4 Pro. Every push to it runs
+`.github/workflows/personal-release.yml`, which tests, builds, and publishes the update his device finds under
+**Check for Updates**. For work on this branch:
+
+- When Aaron asks to publish, push to `personal`. If the session cannot push there, open a pull request into
+  `personal` on this fork for him to merge. This is the one exception to "Never open or close a PR".
+- Never merge `personal` into a branch meant for upstream: the update address in `OtaUpdater.cpp`, the
+  `x4pro-personal` target, the workflow, and this section belong only here.
+- To pick up upstream changes, merge upstream `develop` into `personal`. Do not rebase or force-push it.
+- A build that fails to start needs a USB flash to recover, so say what was and was not tested before publishing.
+
 ## FreeInk SDK
 
 The [FreeInk SDK](freeink-sdk/) supplies the board profiles, hardware drivers,
