@@ -935,6 +935,7 @@ void OpdsBookBrowserActivity::openPublicationDetail(const OpdsEntry& entry) {
   // the only source for the description and cover. Also fills gaps when a
   // document exists but omits one of them.
   if (publication.description.empty()) publication.description = detailBook.description;
+  if (publication.numberOfPages == 0) publication.numberOfPages = detailBook.numberOfPages;
   if (publication.coverHref.empty() && !detailBook.coverHref.empty()) {
     publication.coverHref = UrlUtils::buildUrl(feedUrl, detailBook.coverHref);
   }
@@ -1052,6 +1053,12 @@ void OpdsBookBrowserActivity::fillDetailInfo(const OpdsPublication& publication,
     spec.metadata = publication.price;
   } else if (!publication.publisher.empty()) {
     spec.metadata = publication.publisher;
+  }
+  if (publication.numberOfPages > 0) {
+    char b[48];
+    snprintf(b, sizeof(b), tr(STR_OPDS_PAGES), static_cast<int>(publication.numberOfPages));
+    if (!spec.metadata.empty()) spec.metadata += " \xC2\xB7 ";
+    spec.metadata += b;
   }
 }
 

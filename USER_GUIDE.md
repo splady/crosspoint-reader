@@ -427,6 +427,7 @@ CrossPoint supports saving multiple OPDS servers and switching between them when
 Behavior notes:
 
 - You can store up to 8 OPDS servers.
+- A book's details page shows its page count when an OPDS 2.0 server provides one.
 - OPDS authentication supports HTTP Basic auth. If you use Calibre Content Server with authentication enabled, set it to Basic (not Digest).
 
 You can also manage OPDS servers from the web interface while in File Transfer mode:
