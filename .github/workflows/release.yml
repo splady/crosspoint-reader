@@ -12,6 +12,8 @@ permissions:
 
 jobs:
   build-release:
+    # Personal builds already carry their firmware.
+    if: ${{ !endsWith(github.event.release.tag_name, '-splady') }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false

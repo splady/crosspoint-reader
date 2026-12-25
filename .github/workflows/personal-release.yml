@@ -1,7 +1,8 @@
 name: Publish personal build
 
 # Every push to `personal` becomes the update that the X4 Pro finds under
-# Settings -> System -> Check for Updates.
+# Settings -> System -> Check for Updates. scripts/publish_local.sh does the same
+# from a machine with Docker and pushes a version tag, so this skips that commit.
 
 on:
   push:
@@ -15,7 +16,24 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      published: ${{ steps.tag.outputs.published }}
+    steps:
+      - name: Check whether this commit was published locally
+        id: tag
+        run: |
+          tags="$(git ls-remote --tags --refs "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" 'refs/tags/*-splady')"
+          if grep "^$GITHUB_SHA" <<<"$tags"; then
+            echo "published=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "published=false" >> "$GITHUB_OUTPUT"
+          fi
+
   test:
+    needs: check
+    if: needs.check.outputs.published != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -34,6 +52,8 @@ jobs:
           ctest --test-dir build/test --output-on-failure -j
 
   build:
+    needs: check
+    if: needs.check.outputs.published != 'true'
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
@@ -45,8 +65,7 @@ jobs:
       - name: Pick the next version
         id: version
         run: |
-          base="$(sed -n 's/^version = //p' platformio.ini | head -n1)"
-          version="${base%.*}.$((100 + GITHUB_RUN_NUMBER))-splady"
+          version="$(./scripts/personal/next_version.sh origin)"
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-splady$ ]]
           echo "version=$version" >> "$GITHUB_OUTPUT"
 

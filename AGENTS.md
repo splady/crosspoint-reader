@@ -4,15 +4,19 @@ CrossPoint Reader is open-source e-reader firmware for Xteink and other FreeInk-
 
 ## Personal builds (this fork only)
 
-The `personal` branch of `splady/crosspoint-reader` is the firmware on Aaron's X4 Pro. Every push to it runs
+The `personal` branch of `splady/crosspoint-reader` is the firmware on Aaron's X4 Pro. A push to it runs
 `.github/workflows/personal-release.yml`, which tests, builds, and publishes the update his device finds under
-**Check for Updates**. For work on this branch:
+**Check for Updates**, unless that commit was already published from a local machine. For work on this branch:
 
-- When Aaron asks to publish, push to `personal`. If the session cannot push there, open a pull request into
-  `personal` on this fork for him to merge. This is the one exception to "Never open or close a PR".
+- When Aaron asks to publish and Docker is available (`docker info` works), commit, then run
+  `./scripts/publish_local.sh --publish`. It tests and builds on this machine, pushes to `personal`, and creates
+  the release, and GitHub skips its own build. Without `--publish` it is a dry run.
+- Without Docker (a cloud session), push to `personal` and GitHub publishes it. If the session cannot push there,
+  open a pull request into `personal` on this fork for him to merge. This is the one exception to "Never open or
+  close a PR".
 - Never merge `personal` into a branch meant for upstream: the update address in `OtaUpdater.cpp`, the
-  `x4pro-personal` target, the workflow, the `freeink-sdk` address in `.gitmodules`, and this section belong only
-  here. `freeink-sdk` points at the `crosspoint-personal` branch of Aaron's fork until its changes merge upstream.
+  `x4pro-personal` target, the workflow, the local publish scripts, the `freeink-sdk` address in `.gitmodules`,
+  and this section belong only here. `freeink-sdk` points at the `crosspoint-personal` branch of Aaron's fork until its changes merge upstream.
 - To pick up upstream changes, merge upstream `develop` into `personal`. Do not rebase or force-push it.
 - A build that fails to start needs a USB flash to recover, so say what was and was not tested before publishing.
 
