@@ -11,7 +11,8 @@ The `personal` branch of `splady/crosspoint-reader` is the firmware on Aaron's X
 - When Aaron asks to publish, push to `personal`. If the session cannot push there, open a pull request into
   `personal` on this fork for him to merge. This is the one exception to "Never open or close a PR".
 - Never merge `personal` into a branch meant for upstream: the update address in `OtaUpdater.cpp`, the
-  `x4pro-personal` target, the workflow, and this section belong only here.
+  `x4pro-personal` target, the workflow, the `freeink-sdk` address in `.gitmodules`, and this section belong only
+  here. `freeink-sdk` points at the `crosspoint-personal` branch of Aaron's fork until its changes merge upstream.
 - To pick up upstream changes, merge upstream `develop` into `personal`. Do not rebase or force-push it.
 - A build that fails to start needs a USB flash to recover, so say what was and was not tested before publishing.
 
